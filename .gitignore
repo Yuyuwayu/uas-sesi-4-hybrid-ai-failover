@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+secrets/
+*.htpasswd
+ssl/
+*.pem
+*.key
+*.crt
+data/
+*/data/
+stats/
+__pycache__/
+*.pyc
