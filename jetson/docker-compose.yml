@@ -1,0 +1,82 @@
+services:
+  edge-primary-1:
+    build:
+      context: ../inference-engine
+      dockerfile: Dockerfile
+    image: uas-inference-engine:jetson
+    container_name: edge-primary-1
+    environment:
+      EDGE_TOKEN: "${EDGE_TOKEN:?EDGE_TOKEN must be configured}"
+      NODE_ROLE: "primary-jetson"
+      WORKER_ID: "edge-primary-1"
+      DATA_DIR: "/app/data"
+      ORT_NUM_THREADS: "${ORT_NUM_THREADS:-1}"
+      GUNICORN_WORKERS: "1"
+      GUNICORN_THREADS: "2"
+      MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-10}"
+    volumes:
+      - jetson_stats:/app/data
+    expose:
+      - "5000"
+    networks:
+      - jetson_backend
+    restart: unless-stopped
+
+  edge-primary-2:
+    build:
+      context: ../inference-engine
+      dockerfile: Dockerfile
+    image: uas-inference-engine:jetson
+    container_name: edge-primary-2
+    environment:
+      EDGE_TOKEN: "${EDGE_TOKEN:?EDGE_TOKEN must be configured}"
+      NODE_ROLE: "primary-jetson"
+      WORKER_ID: "edge-primary-2"
+      DATA_DIR: "/app/data"
+      ORT_NUM_THREADS: "${ORT_NUM_THREADS:-1}"
+      GUNICORN_WORKERS: "1"
+      GUNICORN_THREADS: "2"
+      MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-10}"
+    volumes:
+      - jetson_stats:/app/data
+    expose:
+      - "5000"
+    networks:
+      - jetson_backend
+    restart: unless-stopped
+
+  jetson-lb:
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    container_name: jetson-lb
+    depends_on:
+      edge-primary-1:
+        condition: service_started
+      edge-primary-2:
+        condition: service_started
+    ports:
+      - "${JETSON_BIND_IP:?JETSON_BIND_IP must be configured}:8080:8080"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - jetson_backend
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -q --spider http://127.0.0.1:8080/health || exit 1
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  jetson_backend:
+    driver: bridge
+
+volumes:
+  jetson_stats:
+    driver: local
