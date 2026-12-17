@@ -1,0 +1,96 @@
+limit_req_zone $binary_remote_addr zone=api_limit:10m rate=2r/s;
+
+upstream inference_backend {
+    server ${JETSON_TAILSCALE_IP}:${JETSON_PORT}
+        max_fails=1 fail_timeout=3s;
+
+    server cloud-backup:5000 backup;
+}
+
+upstream dashboard_backend {
+    server uas-dashboard:8000;
+}
+
+server {
+    listen 8080;
+    add_header X-UAS-Group "${UAS_GROUP_HEADER}" always;
+    server_name _;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 8443 ssl;
+    server_name _;
+
+    server_tokens off;
+
+    ssl_certificate /etc/nginx/certs/server.crt;
+    ssl_certificate_key /etc/nginx/certs/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size ${MAX_UPLOAD_MB}m;
+    limit_req_status 429;
+
+    add_header X-UAS-Group "${UAS_GROUP_HEADER}" always;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    proxy_connect_timeout 2s;
+    proxy_send_timeout 120s;
+    proxy_read_timeout 120s;
+
+    proxy_next_upstream error timeout http_502 http_503 http_504;
+    proxy_next_upstream_tries 2;
+
+    # Halaman admin wajib menggunakan HTTP Basic Auth
+    location = /admin {
+        auth_basic "UAS Administrator";
+        auth_basic_user_file /etc/nginx/.htpasswd;
+
+        proxy_pass http://dashboard_backend;
+    }
+
+    location ^~ /admin/ {
+        auth_basic "UAS Administrator";
+        auth_basic_user_file /etc/nginx/.htpasswd;
+
+        proxy_pass http://dashboard_backend;
+    }
+
+    # Endpoint pengelolaan statistik wajib menggunakan Basic Auth
+    location = /api/stats/reset {
+        auth_basic "UAS Administrator";
+        auth_basic_user_file /etc/nginx/.htpasswd;
+
+        limit_req zone=api_limit;
+        proxy_set_header X-Edge-Token "${EDGE_TOKEN}";
+        proxy_pass http://inference_backend;
+    }
+
+    location = /api/stats/export {
+        auth_basic "UAS Administrator";
+        auth_basic_user_file /etc/nginx/.htpasswd;
+
+        limit_req zone=api_limit;
+        proxy_set_header X-Edge-Token "${EDGE_TOKEN}";
+        proxy_pass http://inference_backend;
+    }
+
+    # API inferensi dan statistik
+    location /api/ {
+        limit_req zone=api_limit;
+        proxy_set_header X-Edge-Token "${EDGE_TOKEN}";
+        proxy_pass http://inference_backend;
+    }
+
+    # Halaman dashboard publik
+    location / {
+        proxy_pass http://dashboard_backend;
+    }
+}

@@ -1,0 +1,43 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.secret
+
+# Authentication credentials
+.htpasswd
+*.htpasswd
+auth/
+
+# SSL/TLS private material
+certs/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Local application data
+data/
+**/data/
+stats.json
+stats.lock
+*.db
+
+# Logs
+*.log
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
