@@ -11,6 +11,11 @@ def index():
     return render_template("index.html")
 
 
+@app.get("/admin")
+def admin_page():
+    return render_template("admin.html")
+
+
 @app.get("/health")
 def health():
     return jsonify({
